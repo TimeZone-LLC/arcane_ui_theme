@@ -25,3 +25,15 @@ Run `validateThemes([ocean])` and review any reported contrast, dimension or tim
 `ControlConfig` sets minimum heights, horizontal padding, type size and label spacing. The theme's target height takes priority over smaller heights. Presets retain their existing sizing when controls are omitted. `MotionConfig` sets separate press, release, dialog and sheet timings. Use `theme.preferences(reduceMotion: true).transitions` to resolve all four to zero duration.
 
 This preview targets Dart 3.13. Use matching preview versions across the shared app and hosts. The Windows x64 preview was cross-compiled and exercised under Wine. Native Windows and physical phone verification remain open.
+
+## Development
+
+Run the package checks from this directory.
+
+```sh
+dart pub get
+dart analyze
+dart run tool/matrix.dart --check
+```
+
+[Package on pub.dev](https://pub.dev/packages/arcane_ui_theme) · [Arcane UI repositories](https://github.com/TimeZone-LLC/arcane_ui#development)

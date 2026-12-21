@@ -66,16 +66,14 @@ String matrix() {
 }
 
 void main(List<String> args) {
-  final output = File.fromUri(
-    Platform.script.resolve('../../../doc/arcane_ui/themes.csv'),
-  );
+  final output = File.fromUri(Platform.script.resolve('../doc/themes.csv'));
   final data = matrix();
   if (args.isEmpty) {
     output.writeAsStringSync(data);
   } else if (args.length == 1 && args.single == '--check') {
     if (!output.existsSync() || output.readAsStringSync() != data) {
       throw StateError(
-        'Regenerate themes.csv with dart run tool/matrix.dart from packages/arcane_ui_theme.',
+        'Run dart run tool/matrix.dart from the repository root to regenerate doc/themes.csv.',
       );
     }
   } else {
