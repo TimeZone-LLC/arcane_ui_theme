@@ -1,6 +1,7 @@
 name: arcane_ui_theme
 description: Adaptive design tokens, color contrast checks and viewport policies for Arcane UI themes on web and Flutter.
 repository: https://github.com/TimeZone-LLC/arcane_ui_theme
+documentation: https://timezone-llc.github.io/arcane_ui_theme/
 version: 0.1.0-beta.1
 environment:
   sdk: ^3.13.0

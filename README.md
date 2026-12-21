@@ -2,6 +2,8 @@
 
 Adaptive design tokens, color contrast checks and viewport policies for Arcane UI themes on web and Flutter.
 
+[Guide](https://timezone-llc.github.io/arcane_ui_theme/) · [API reference](https://pub.dev/documentation/arcane_ui_theme/latest/) · [pub.dev](https://pub.dev/packages/arcane_ui_theme)
+
 Choose `ArcaneTheme.shadcn` or supply an `ArcaneTheme` with an explicit compact column count. Set `darkColors` to retain your palette in dark mode. `highContrastColors` takes priority when both preferences are active. Run `validateThemes([theme])` to check every preference combination, including reduced motion. Check target sizes and overflow on real hosts before distributing a theme.
 
 ## Custom themes
@@ -36,4 +38,4 @@ dart analyze
 dart run tool/matrix.dart --check
 ```
 
-[Package on pub.dev](https://pub.dev/packages/arcane_ui_theme) · [Arcane UI repositories](https://github.com/TimeZone-LLC/arcane_ui#development)
+[Arcane UI repositories](https://github.com/TimeZone-LLC/arcane_ui#development)
