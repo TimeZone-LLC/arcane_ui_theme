@@ -27,20 +27,33 @@ The first two widths select a single column. At 1440 logical pixels, Knowledge b
 
 ## Choose a preset
 
-The eight entries in [ArcaneTheme.presets](https://pub.dev/documentation/arcane_ui_theme/latest/arcane_ui_theme/ArcaneTheme-class.html) combine layout, colors and control styling. Use the constants directly in Dart. For a theme picker, show the `name` of each entry and keep the selected theme as the base for user preferences.
+The ten entries in [ArcaneTheme.presets](https://pub.dev/documentation/arcane_ui_theme/latest/arcane_ui_theme/ArcaneTheme-class.html) are complete themes. Each one sets light and dark color roles, typefaces, corner radii and motion timings, and names the family that draws the built-in components. Use the constants directly in Dart. For a theme picker, show the `name` of each entry and keep the selected theme as the base for user preferences.
 
 | Constant on ArcaneTheme | Surface | Distinguishing behavior |
 | --- | --- | --- |
-| `shadcn` | Outlined | Standard grid and 12 px corner radius |
-| `ascii` | Terminal | Monospace text and bracketed expansion marks |
-| `minimalism` | Plain | Borderless surfaces and a 20 px gap |
-| `neon` | Glow | Accent shadows and 18 px corners |
-| `neubrutalism` | Bold | Strong outlines and 3 px corners |
-| `neuComic` | Bold | Rounded panels and captions below media |
-| `win95` | Classic | Square corners and zero transition duration |
-| `knowledgeBase` | Paper | Serif text and a two-column maximum |
+| `arcane` | Paper | Violet on lilac, a thin lip under raised surfaces and pixels at the ends of bars |
+| `studio` | Outlined | Flat 1 px rules, 13 px type, 28 px controls and one blue |
+| `shadcn` | Outlined | Thin borders, 8 px controls and 10 px cards |
+| `ascii` | Terminal | ArcaneMono text and frames drawn from box characters |
+| `minimalism` | Plain | Square corners, Hack on the controls and a 20 px gap |
+| `neon` | Glow | One electric green, lit controls and Space Grotesk |
+| `neubrutalism` | Bold | 3 px outlines, hard shadows and Syne headings |
+| `neuComic` | Bold | Bangers headings, capitals on buttons and captions below media |
+| `win95` | Classic | Beveled controls, a pixel font and zero transition duration |
+| `knowledgeBase` | Paper | Source Serif 4 on paper, navy ink and a two-column maximum |
 
-The default Ascii and Neon palettes already have dark backgrounds. To check that a brightness toggle works, compare the resolved `colors.background` and `colors.surface` values in both modes.
+To use a family with other colors, call `recolor`. It keeps the layout, type and skin of the preset.
+
+```dart
+const seed = ThemeSeed(primary: 0xff7a1f2b);
+final archive = ArcaneTheme.knowledgeBase.recolor(
+  'Archive',
+  colors: Palette.fromSeed(seed),
+  darkColors: Palette.fromSeed(seed.toDark()),
+);
+```
+
+Every preset has a light and a dark palette. To check that a brightness toggle works, compare the resolved `colors.background` and `colors.surface` values in both modes.
 
 ## Follow system preferences
 
@@ -70,7 +83,7 @@ In plain Dart, call `base.preferences(dark: true, reduceMotion: true)` to inspec
 
 ## Build a custom palette
 
-Start with one opaque ARGB color. The leading `ff` in `0xff2563eb` sets full opacity. [Palette.fromSeed](https://pub.dev/documentation/arcane_ui_theme/latest/arcane_ui_theme/Palette-class.html) derives foregrounds and surfaces. Supply the dark palette separately so dark mode keeps your primary color.
+Start with one opaque ARGB color. The leading `ff` in `0xff2563eb` sets full opacity. [Palette.fromSeed](https://pub.dev/documentation/arcane_ui_theme/latest/arcane_ui_theme/Palette-class.html) derives foregrounds and surfaces. Set `foreground`, `card`, `muted` or `input` on the seed to choose one of those yourself. Supply the dark palette separately so dark mode keeps your primary color.
 
 ```dart
 import 'package:arcane_ui_theme/arcane_ui_theme.dart';
@@ -134,15 +147,17 @@ If your parent already applied the inset, use its inner width directly. Subtract
 
 ## Size controls and tune motion
 
+`ControlConfig.buttonStyle` names the family that draws the components. A theme without it takes the `arcane` family, which reads the corner radius, control heights, padding, type sizes, fonts and elevation of your theme. The `studio` family reads the same measures and stays flat at any elevation. A palette of six colors is enough: the other color roles are derived from it. High contrast mode turns the skins off.
+
 `controlHeight(ButtonSize.sm)` respects the theme's minimum target. For example, a requested 32 px small height resolves to 44 px with the default target. Keep small, medium and large heights in ascending order. Leave room for a second line of text when the user increases their text size.
 
-`FontConfig.system()` uses generic families. When supplying custom families, set one name per role and register those fonts in each host. A missing font can change line breaks even when all the spacing values match.
+`FontConfig.system()` uses generic families. When supplying custom families, set one name per role and register those fonts in each host. The `heading` and `control` roles follow `sans` when you leave them out. Buttons, tabs, menus and field labels use `control`. A missing font can change line breaks even when all the spacing values match.
 
 With an explicit `MotionConfig`, choose among `fast`, `base`, `slow` and `slower` through `theme.transitions`. Without that configuration, the four timings inherit the theme's duration and easing. Read the resolved transitions for custom animations so reduced motion can set every duration to zero.
 
 ## Check a theme before release
 
-Run [validateThemes](https://pub.dev/documentation/arcane_ui_theme/latest/arcane_ui_theme/validateThemes.html) on the complete list offered by your picker. It catches duplicate names as well as errors across all eight combinations of brightness, contrast and motion preferences. Use `validateTheme` for a single resolved state.
+Run [validateThemes](https://pub.dev/documentation/arcane_ui_theme/latest/arcane_ui_theme/validateThemes.html) on the complete list offered by your picker. It catches duplicate names as well as errors across all eight combinations of brightness, contrast and motion preferences. Use `validateTheme` for a single resolved state. `validatePreset` lists the color roles, typefaces, corner radii and motion timings a theme has not set for itself.
 
 | Report | What to inspect |
 | --- | --- |

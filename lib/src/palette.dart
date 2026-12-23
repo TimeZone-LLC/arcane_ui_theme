@@ -14,6 +14,20 @@ class ThemeSeed {
   /// If null, defaults to white (light mode) or black (dark mode).
   final int? background;
 
+  /// Text color. If null, black or white, whichever reads better on the
+  /// background.
+  final int? foreground;
+
+  /// Card and popover color. If null, derived from the background.
+  final int? card;
+
+  /// Quiet fill behind tracks and code. If null, derived from the background.
+  final int? muted;
+
+  /// Input color. Families with filled fields paint the well with it, the
+  /// others use it for the outline. If null, follows the border.
+  final int? input;
+
   /// Secondary/muted surface color.
   /// If null, derived from background (slightly darker/lighter).
   final int? secondary;
@@ -49,6 +63,10 @@ class ThemeSeed {
   const ThemeSeed({
     required this.primary,
     this.background,
+    this.foreground,
+    this.card,
+    this.muted,
+    this.input,
     this.secondary,
     this.accent,
     this.border,
@@ -88,6 +106,10 @@ class ThemeSeed {
   ThemeSeed copyWith({
     int? primary,
     int? background,
+    int? foreground,
+    int? card,
+    int? muted,
+    int? input,
     int? secondary,
     int? accent,
     int? border,
@@ -101,6 +123,10 @@ class ThemeSeed {
     return ThemeSeed(
       primary: primary ?? this.primary,
       background: background ?? this.background,
+      foreground: foreground ?? this.foreground,
+      card: card ?? this.card,
+      muted: muted ?? this.muted,
+      input: input ?? this.input,
       secondary: secondary ?? this.secondary,
       accent: accent ?? this.accent,
       border: border ?? this.border,
@@ -221,6 +247,18 @@ class ThemePalette {
   /// Code block background.
   final int codeBackground;
 
+  /// Text tones by fill, where the theme names them itself. [Palette.textInk]
+  /// finds the others.
+  final Map<int, int> textInks;
+
+  /// Outline of a slab filled with [fill] in the Neubrutalism family. Bright
+  /// colors are ringed in black on dark pages too, which cuts them out of the
+  /// pale slab they stand on.
+  int slabLine(int fill) =>
+      PaletteGenerator.contrastRatio(fill, background) >= 3
+      ? 0xff000000
+      : border;
+
   const ThemePalette({
     required this.isDark,
     // Core
@@ -278,8 +316,25 @@ class ThemePalette {
     required this.overlay,
     required this.navbar,
     required this.codeBackground,
+    // Text
+    this.textInks = const {},
   }) : backgroundSecondary = backgroundSecondary ?? muted,
        backgroundTertiary = backgroundTertiary ?? secondary;
+
+  /// [primary] as text on [fill], or the text color where it would be faint.
+  int inkOn(int fill) => PaletteGenerator.contrastRatio(primary, fill) >= 4.5
+      ? primary
+      : foreground;
+
+  /// [primary] for lines, glyphs and fills without text. A faint one moves
+  /// towards the text color until it stands out on the page and its panels.
+  int get mark => PaletteGenerator._foregroundBlendAtContrast(
+    foreground: foreground,
+    background: primary,
+    surfaces: <int>[background, card, accent],
+    initialAmount: 0,
+    minimumRatio: 3,
+  );
 }
 
 /// Generates a complete [ThemePalette] from a [ThemeSeed].
@@ -296,7 +351,7 @@ abstract class PaletteGenerator {
     // Resolve background
     final int background =
         seed.background ?? (isDark ? 0xFF000000 : 0xFFffffff);
-    final int foreground = contrastingForeground(background);
+    final int foreground = seed.foreground ?? contrastingForeground(background);
 
     // Resolve secondary (slightly off from background)
     // Light mode: tint with primary hue for richer surfaces
@@ -326,17 +381,19 @@ abstract class PaletteGenerator {
 
     // Card is same as background or slightly elevated
     // Light mode: subtle but visible primary tint
-    final int card = isDark
-        ? lighten(background, 0.04)
-        : _tintedSurface(background, primary, 0.02, 0.05);
+    final int card =
+        seed.card ??
+        (isDark
+            ? lighten(background, 0.04)
+            : _tintedSurface(background, primary, 0.02, 0.05));
     final int cardHover = isDark
         ? lighten(card, 0.04)
         : _tintedSurface(card, primary, 0.04, 0.06);
 
     // Muted - light mode gets visible tinting
-    final int muted = isDark
-        ? secondary
-        : _tintedSurface(background, primary, 0.05, 0.10);
+    final int muted =
+        seed.muted ??
+        (isDark ? secondary : _tintedSurface(background, primary, 0.05, 0.10));
     final int mutedForeground = _foregroundBlendAtContrast(
       foreground: foreground,
       background: background,
@@ -415,13 +472,95 @@ abstract class PaletteGenerator {
 
       // Borders
       border: border,
-      input: isDark ? darken(border, 0.03) : border,
+      input: seed.input ?? (isDark ? darken(border, 0.03) : border),
       ring: seed.ring ?? (isDark ? lighten(primary, 0.2) : primary),
 
       // Overlays
       overlay: 0x80000000, // 50% black
       navbar: setAlpha(background, 0.8),
       codeBackground: secondary,
+    );
+  }
+
+  /// Every role from the six colors of a hand-written palette. Quiet fills
+  /// borrow the accent, lines borrow the muted ink, and status colors move
+  /// towards the ink until they read on both surfaces.
+  static ThemePalette fromColors({
+    required int background,
+    required int surface,
+    required int ink,
+    required int muted,
+    required int accent,
+    required int onAccent,
+  }) {
+    final bool isDark = relativeLuminance(ink) > relativeLuminance(background);
+    final int tint = container(surface, accent, opacity: .06);
+    final int lilac = container(surface, accent, opacity: .15);
+    final List<int> surfaces = <int>[background, surface, tint];
+    int readable(int color, List<int> surfaces, [double ratio = 4.5]) =>
+        _foregroundBlendAtContrast(
+          foreground: ink,
+          background: color,
+          surfaces: surfaces,
+          initialAmount: 0,
+          minimumRatio: ratio,
+        );
+    int held(int color) => isDark ? lighten(color, .14) : darken(color, .14);
+    int wash(int color) => container(surface, color, opacity: .14);
+    final int destructive = readable(
+      isDark ? 0xffffa3a0 : 0xffb42334,
+      surfaces,
+    );
+    final int success = readable(isDark ? 0xff86d9ae : 0xff1f6b4a, surfaces);
+    final int warning = readable(isDark ? 0xfff3c174 : 0xff8a4f00, surfaces);
+    final int info = readable(isDark ? 0xff9cc3ff : 0xff2a5cae, surfaces);
+    return ThemePalette(
+      isDark: isDark,
+      background: background,
+      backgroundSecondary: tint,
+      backgroundTertiary: lilac,
+      foreground: ink,
+      card: surface,
+      cardForeground: ink,
+      cardHover: tint,
+      popover: surface,
+      popoverForeground: ink,
+      primary: accent,
+      primaryForeground: onAccent,
+      primaryContainer: wash(accent),
+      secondary: tint,
+      secondaryForeground: ink,
+      secondaryContainer: lilac,
+      accent: lilac,
+      accentForeground: ink,
+      accentHover: held(lilac),
+      accentContainer: tint,
+      muted: tint,
+      mutedForeground: readable(muted, surfaces),
+      destructive: destructive,
+      destructiveForeground: contrastingForeground(destructive),
+      destructiveHover: held(destructive),
+      destructiveContainer: wash(destructive),
+      success: success,
+      successForeground: contrastingForeground(success),
+      successHover: held(success),
+      successContainer: wash(success),
+      warning: warning,
+      warningForeground: contrastingForeground(warning),
+      warningHover: held(warning),
+      warningContainer: wash(warning),
+      info: info,
+      infoForeground: contrastingForeground(info),
+      infoHover: held(info),
+      infoContainer: wash(info),
+      border: container(surface, muted, opacity: .3),
+      input: readable(container(surface, muted, opacity: .7), surfaces, 3),
+      ring: _meetsContrast(accent, <int>[background, surface], 3)
+          ? accent
+          : ink,
+      overlay: isDark ? 0xb3000000 : setAlpha(ink, .5),
+      navbar: setAlpha(background, .92),
+      codeBackground: tint,
     );
   }
 
@@ -501,6 +640,30 @@ abstract class PaletteGenerator {
     return c <= 0.03928
         ? c / 12.92
         : math.pow((c + 0.055) / 1.055, 2.4).toDouble();
+  }
+
+  /// [tone] where it reads as text on every one of [papers], or the nearest
+  /// lightness of the same hue that does.
+  static int readableTone(int tone, List<int> papers, {required int fallback}) {
+    if (_meetsContrast(tone, papers, 4.5)) return tone;
+    final List<double> parts = [
+      for (final int shift in const [16, 8, 0]) (tone >> shift & 0xFF) / 255,
+    ];
+    final double high = parts.reduce(math.max), low = parts.reduce(math.min);
+    final double middle = (high + low) / 2;
+    if (middle == 0 || middle == 1) return fallback;
+    double room(double lightness) => 1 - (2 * lightness - 1).abs();
+    final double end = relativeLuminance(papers.first) > 0.179 ? 0 : 1;
+    for (int step = 1; step < 32; step++) {
+      final double lightness = middle + (end - middle) * step / 32;
+      final double scale = room(lightness) / room(middle);
+      final int candidate = parts.fold(0xFF, (int color, double part) {
+        final double shifted = lightness + (part - middle) * scale;
+        return color << 8 | (shifted * 255).round().clamp(0, 255);
+      });
+      if (_meetsContrast(candidate, papers, 4.5)) return candidate;
+    }
+    return fallback;
   }
 
   /// Darken a color by a percentage (0.0 - 1.0).

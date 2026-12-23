@@ -4,8 +4,23 @@ import 'package:arcane_ui_theme/src/palette.dart';
 
 export 'package:arcane_ui_theme/src/palette.dart';
 
+part 'src/arcane_button.dart';
 part 'src/button_face.dart';
+part 'src/classic_edges.dart';
 part 'src/field_face.dart';
+part 'src/pixel_type.dart';
+part 'src/presets/arcane.dart';
+part 'src/presets/ascii.dart';
+part 'src/presets/knowledge_base.dart';
+part 'src/presets/minimalism.dart';
+part 'src/presets/neon.dart';
+part 'src/presets/neubrutalism.dart';
+part 'src/presets/neucomic.dart';
+part 'src/presets/shadcn.dart';
+part 'src/presets/studio.dart';
+part 'src/presets/win95.dart';
+part 'src/studio_button.dart';
+part 'src/studio_field.dart';
 part 'src/table_face.dart';
 
 enum Brightness { light, dark }
@@ -101,10 +116,12 @@ class MotionConfig {
 /// Logical dimensions. Hosts also honor the theme's minimum hit area and
 /// reserve extra room for text scaling, wrapping and validation messages.
 class ControlConfig {
-  final ButtonStyleId? buttonStyle;
+  /// The family that draws the controls. Arcane and Studio take their measures
+  /// from the theme, the others bring their own.
+  final ButtonStyleId buttonStyle;
   final double heightSm, heightMd, heightLg, paddingX, fontSize, labelGap;
   const ControlConfig({
-    this.buttonStyle,
+    this.buttonStyle = ButtonStyleId.arcane,
     this.heightSm = 32,
     this.heightMd = 40,
     this.heightLg = 48,
@@ -141,34 +158,95 @@ enum ButtonSize {
       iconSmall = iconSm,
       iconMedium = iconMd,
       iconLarge = iconLg;
+
+  bool get isIcon => switch (this) {
+    iconSm || iconMd || iconLg => true,
+    _ => false,
+  };
+
+  T pick<T>(T small, T medium, T large) => switch (this) {
+    sm || iconSm => small,
+    md || iconMd => medium,
+    lg || iconLg => large,
+  };
 }
 
 class Palette {
-  final int background, surface, ink, muted, accent, onAccent;
-  final ThemePalette? roles;
+  final int? _background, _surface, _ink, _muted, _accent, _onAccent;
+  final ThemePalette? _roles;
+  final bool _plain;
   const Palette(
-    this.background,
-    this.surface,
-    this.ink,
-    this.muted,
-    this.accent,
-    this.onAccent,
-  ) : roles = null;
+    int this._background,
+    int this._surface,
+    int this._ink,
+    int this._muted,
+    int this._accent,
+    int this._onAccent,
+  ) : _roles = null,
+      _plain = false;
 
-  Palette.fromThemePalette(ThemePalette palette)
-    : roles = palette,
-      background = palette.background,
-      surface = palette.card,
-      ink = palette.foreground,
-      muted = palette.mutedForeground,
-      accent = palette.primary,
-      onAccent = palette.primaryForeground;
+  const Palette.fromThemePalette(ThemePalette this._roles)
+    : _background = null,
+      _surface = null,
+      _ink = null,
+      _muted = null,
+      _accent = null,
+      _onAccent = null,
+      _plain = false;
+
+  const Palette._contrast(
+    this._background,
+    this._surface,
+    this._ink,
+    this._muted,
+    this._accent,
+    this._onAccent, [
+    this._roles,
+  ]) : _plain = true;
+
+  int get background => _background ?? _roles!.background;
+  int get surface => _surface ?? _roles!.card;
+  int get ink => _ink ?? _roles!.foreground;
+  int get muted => _muted ?? _roles!.mutedForeground;
+  int get accent => _accent ?? _roles!.primary;
+  int get onAccent => _onAccent ?? _roles!.primaryForeground;
+
+  static final Expando<ThemePalette> _derived = Expando<ThemePalette>();
+
+  /// The colors behind the control skins. Six colors fill in the rest. A
+  /// high-contrast palette has none, so its controls keep plain fills and
+  /// strong outlines.
+  ThemePalette? get roles => _plain
+      ? null
+      : _roles ??
+            (_derived[this] ??= PaletteGenerator.fromColors(
+              background: background,
+              surface: surface,
+              ink: ink,
+              muted: muted,
+              accent: accent,
+              onAccent: onAccent,
+            ));
+
+  ThemePalette? get _tones => _roles ?? roles;
+
+  Palette get _forContrast => _plain
+      ? this
+      : Palette._contrast(
+          _background,
+          _surface,
+          _ink,
+          _muted,
+          _accent,
+          _onAccent,
+          _roles,
+        );
 
   factory Palette.fromSeed(ThemeSeed seed) =>
       Palette.fromThemePalette(PaletteGenerator.generate(seed));
 
   int get focusRing {
-    final color = roles?.ring;
+    final color = _tones?.ring;
     return color != null &&
             contrastRatio(color, surface) >= 3 &&
             contrastRatio(color, background) >= 3
@@ -192,7 +270,7 @@ class Palette {
     0xfffafafa,
     0xff18181b,
   );
-  static const contrast = Palette(
+  static const contrast = Palette._contrast(
     0xff000000,
     0xff000000,
     0xffffffff,
@@ -201,13 +279,30 @@ class Palette {
     0xff000000,
   );
 
-  /// A color used for a filled button may disappear as text on a card.
+  /// A color used for a filled button may disappear as text on a card. It keeps
+  /// its hue and moves towards the ink until it reads, on a muted fill too.
+  /// High contrast goes straight to the ink.
   int textInk(int preferred) {
-    if (contrastRatio(preferred, surface) >= 4.5 &&
-        contrastRatio(preferred, background) >= 4.5) {
-      return preferred;
-    }
-    return ink;
+    if (_tones?.textInks[preferred] case final int named) return named;
+    return switch (roles) {
+      final ThemePalette roles => PaletteGenerator.readableTone(preferred, [
+        surface,
+        background,
+        roles.muted,
+      ], fallback: ink),
+      null => _surfaceContrast(preferred) >= 4.5 ? preferred : ink,
+    };
+  }
+
+  /// The accent as text and links. A primary that only works as a fill gives
+  /// way to the accent role where that one reads.
+  int get accentInk {
+    final int? role = roles?.accent;
+    return role != null &&
+            _surfaceContrast(accent) < 4.5 &&
+            _surfaceContrast(role) >= 4.5
+        ? role
+        : textInk(accent);
   }
 
   /// Opaque so a progress bar looks the same on a card or page.
@@ -235,21 +330,21 @@ class Palette {
   }
 
   int fill(ButtonVariant variant) => switch (variant) {
-    ButtonVariant.destructive => roles?.destructive ?? 0xffb91c1c,
-    ButtonVariant.success => roles?.success ?? 0xff166534,
-    ButtonVariant.warning => roles?.warning ?? 0xff92400e,
-    ButtonVariant.info => roles?.info ?? 0xff1d4ed8,
+    ButtonVariant.destructive => _tones?.destructive ?? 0xffb91c1c,
+    ButtonVariant.success => _tones?.success ?? 0xff166534,
+    ButtonVariant.warning => _tones?.warning ?? 0xff92400e,
+    ButtonVariant.info => _tones?.info ?? 0xff1d4ed8,
     ButtonVariant.primary => accent,
-    ButtonVariant.secondary => roles?.secondary ?? surface,
+    ButtonVariant.secondary => _tones?.secondary ?? surface,
     _ => surface,
   };
   int foreground(ButtonVariant variant) => switch (variant) {
     ButtonVariant.primary => onAccent,
-    ButtonVariant.secondary => roles?.secondaryForeground ?? ink,
-    ButtonVariant.destructive => roles?.destructiveForeground ?? 0xffffffff,
-    ButtonVariant.warning => roles?.warningForeground ?? 0xffffffff,
-    ButtonVariant.info => roles?.infoForeground ?? 0xffffffff,
-    ButtonVariant.success => roles?.successForeground ?? 0xffffffff,
+    ButtonVariant.secondary => _tones?.secondaryForeground ?? ink,
+    ButtonVariant.destructive => _tones?.destructiveForeground ?? 0xffffffff,
+    ButtonVariant.warning => _tones?.warningForeground ?? 0xffffffff,
+    ButtonVariant.info => _tones?.infoForeground ?? 0xffffffff,
+    ButtonVariant.success => _tones?.successForeground ?? 0xffffffff,
     _ => ink,
   };
 }
@@ -270,26 +365,37 @@ class ThemeIcons {
 /// font URLs and native asset registration in the application hosts.
 class FontConfig {
   final String sans, mono;
-  final String? heading;
+
+  /// Display titles use [heading]. Buttons, tabs, menus and field labels use
+  /// [control]. Both follow [sans] when omitted.
+  final String? heading, control;
 
   const FontConfig({
-    this.sans = 'Akzidenz-GroteskPro',
-    this.heading = 'ITCAvantGardeStd',
+    this.sans = 'Inter',
+    this.heading,
+    this.control,
     this.mono = 'Hack',
   });
 
   const FontConfig.system()
     : sans = 'sans-serif',
       heading = null,
+      control = null,
       mono = 'monospace';
 
   String get headingOrSans => heading ?? sans;
-  FontConfig copyWith({String? sans, String? heading, String? mono}) =>
-      FontConfig(
-        sans: sans ?? this.sans,
-        heading: heading ?? this.heading,
-        mono: mono ?? this.mono,
-      );
+  String get controlOrSans => control ?? sans;
+  FontConfig copyWith({
+    String? sans,
+    String? heading,
+    String? control,
+    String? mono,
+  }) => FontConfig(
+    sans: sans ?? this.sans,
+    heading: heading ?? this.heading,
+    control: control ?? this.control,
+    mono: mono ?? this.mono,
+  );
 }
 
 /// Corner radii in logical pixels. A square corner always stays square.
@@ -310,15 +416,34 @@ class ArcaneTheme {
   final ArcaneGalleryCaptionPlacement galleryCaptionPlacement;
   final SurfaceStyle surfaceStyle;
   final ThemeIcons icons;
-  final String name, _font;
+  final String name;
+  final String? _font;
   final FontConfig? fonts;
   final RadiusConfig? radii;
-  final ControlConfig? controls;
+  final ControlConfig controls;
   final MotionConfig? motion;
   final double _radius;
 
-  String get font => fonts?.sans ?? _font;
+  String get font => typefaces.sans;
+
+  /// The theme's own typefaces, or those of its control family when it names
+  /// none.
+  FontConfig get typefaces =>
+      fonts ?? controls.buttonStyle.fonts.copyWith(sans: _font);
   double get radius => radii?.md ?? _radius;
+
+  /// The corners of marks, controls and panels. In the Arcane and Studio
+  /// families a single [radius] rounds both controls and panels.
+  RadiusConfig get corners =>
+      radii ??
+      switch (controls.buttonStyle) {
+        ButtonStyleId.arcane || ButtonStyleId.studio => RadiusConfig(
+          xs: _radius / 2,
+          sm: _radius,
+          md: _radius,
+        ),
+        _ => const RadiusConfig(),
+      };
   final Palette colors, darkColors, highContrastColors;
   final double gap, elevation, bodySize, headingSize, targetSize;
   final Duration duration;
@@ -336,11 +461,11 @@ class ArcaneTheme {
     this.colors = Palette.light,
     this.darkColors = Palette.dark,
     this.highContrastColors = Palette.contrast,
-    this._font = 'sans-serif',
+    this._font,
     this._radius = 12,
     this.fonts,
     this.radii,
-    this.controls,
+    this.controls = const ControlConfig(),
     this.motion,
     this.gap = 12,
     this.elevation = 0,
@@ -351,6 +476,38 @@ class ArcaneTheme {
     this.easing = Easing.easeOut,
     this.reducedMotion = false,
   });
+
+  /// The same layout, type and control skin with another set of colors.
+  ArcaneTheme recolor(
+    String name, {
+    required Palette colors,
+    required Palette darkColors,
+  }) => ArcaneTheme(
+    name,
+    columns: columns,
+    surfaceStyle: surfaceStyle,
+    galleryCaptionPlacement: galleryCaptionPlacement,
+    icons: icons,
+    inset: inset,
+    colors: colors,
+    darkColors: darkColors,
+    highContrastColors: highContrastColors,
+    font: _font,
+    radius: _radius,
+    fonts: fonts,
+    radii: radii,
+    controls: controls,
+    motion: motion,
+    gap: gap,
+    elevation: elevation,
+    bodySize: bodySize,
+    headingSize: headingSize,
+    targetSize: targetSize,
+    duration: duration,
+    easing: easing,
+    reducedMotion: reducedMotion,
+  );
+
   ArcaneTheme preferences({
     bool dark = false,
     bool highContrast = false,
@@ -365,7 +522,7 @@ class ArcaneTheme {
     darkColors: darkColors,
     highContrastColors: highContrastColors,
     colors: highContrast
-        ? highContrastColors
+        ? highContrastColors._forContrast
         : dark
         ? darkColors
         : colors,
@@ -397,16 +554,10 @@ class ArcaneTheme {
   }
 
   Duration get motionDuration => transitions.base.duration;
-  double controlHeight(ButtonSize size) {
-    final config = controls;
-    if (config == null) return targetSize + (size == ButtonSize.lg ? 8 : 0);
-    final requested = switch (size) {
-      ButtonSize.sm || ButtonSize.iconSm => config.heightSm,
-      ButtonSize.md || ButtonSize.iconMd => config.heightMd,
-      ButtonSize.lg || ButtonSize.iconLg => config.heightLg,
-    };
-    return math.max(targetSize, requested);
-  }
+  double controlHeight(ButtonSize size) => math.max(
+    targetSize,
+    size.pick(controls.heightSm, controls.heightMd, controls.heightLg),
+  );
 
   // Both hosts apply these values to the entire perimeter.
   double get borderWidth => switch (surfaceStyle) {
@@ -416,7 +567,7 @@ class ArcaneTheme {
     _ => 1,
   };
   int get borderColor =>
-      colors.roles?.border ??
+      colors._roles?.border ??
       switch (surfaceStyle) {
         SurfaceStyle.bold || SurfaceStyle.classic => colors.ink,
         SurfaceStyle.terminal => colors.muted,
@@ -439,180 +590,19 @@ class ArcaneTheme {
   };
 
   static const grid = Adaptive(compact: 1, medium: 2, expanded: 3, wide: 4);
-  static const shadcn = ArcaneTheme('ShadCN', columns: grid);
-  static const ascii = ArcaneTheme(
-    'Ascii',
-    galleryCaptionPlacement: ArcaneGalleryCaptionPlacement.aboveMedia,
-    darkColors: Palette(
-      0xff050c0c,
-      0xff091817,
-      0xffe1fff3,
-      0xff93d7c4,
-      0xff80ffd4,
-      0xff071e15,
-    ),
-    surfaceStyle: SurfaceStyle.terminal,
-    icons: ThemeIcons(expand: '[+]', collapse: '[-]', size: 16),
-    columns: grid,
-    font: 'monospace',
-    radius: 0,
-    colors: Palette(
-      0xff0b1212,
-      0xff112020,
-      0xffd9fff0,
-      0xff92cbba,
-      0xff89f2c4,
-      0xff071e15,
-    ),
-  );
-  static const minimalism = ArcaneTheme(
-    'Minimalism',
-    darkColors: Palette(
-      0xff101014,
-      0xff26262b,
-      0xfff5f3ec,
-      0xffc0beb6,
-      0xffe9e8e3,
-      0xff17171b,
-    ),
-    surfaceStyle: SurfaceStyle.plain,
-
-    columns: grid,
-    radius: 4,
-    gap: 20,
-    colors: Palette(
-      0xfff8f7f4,
-      0xffffffff,
-      0xff262622,
-      0xff56564f,
-      0xff305848,
-      0xffffffff,
-    ),
-  );
-  static const neon = ArcaneTheme(
-    'Neon',
-    darkColors: Palette(
-      0xff0b0b0b,
-      0xff181818,
-      0xfff4eeff,
-      0xffc9baff,
-      0xff5ffbf1,
-      0xff100f20,
-    ),
-    surfaceStyle: SurfaceStyle.glow,
-    elevation: 8,
-    columns: grid,
-    radius: 18,
-    colors: Palette(
-      0xff0d0b1e,
-      0xff1d1935,
-      0xfff4eeff,
-      0xffc4b5fd,
-      0xff5ffbf1,
-      0xff100f20,
-    ),
-  );
-  static const neubrutalism = ArcaneTheme(
-    'Neubrutalism',
-    darkColors: Palette(
-      0xff191917,
-      0xff282824,
-      0xfffff6dd,
-      0xffd9d4be,
-      0xffffcf39,
-      0xff101010,
-    ),
-    surfaceStyle: SurfaceStyle.bold,
-
-    columns: grid,
-    radius: 3,
-    elevation: 4,
-    colors: Palette(
-      0xfffff1cc,
-      0xffffffff,
-      0xff101010,
-      0xff494949,
-      0xffffcf39,
-      0xff101010,
-    ),
-  );
-  static const neuComic = ArcaneTheme(
-    'NeuComic',
-    galleryCaptionPlacement: ArcaneGalleryCaptionPlacement.belowMedia,
-    darkColors: Palette(
-      0xff17191c,
-      0xff24272c,
-      0xfffff4e4,
-      0xffe4bbb4,
-      0xffff998b,
-      0xff251210,
-    ),
-    surfaceStyle: SurfaceStyle.bold,
-    icons: ThemeIcons(expand: '＋', collapse: '−', size: 22),
-    columns: grid,
-    radius: 22,
-    elevation: 5,
-    colors: Palette(
-      0xfffff4e4,
-      0xfffffafa,
-      0xff221a22,
-      0xff60455c,
-      0xff982653,
-      0xffffffff,
-    ),
-  );
-  static const win95 = ArcaneTheme(
-    'Win95',
-    galleryCaptionPlacement: ArcaneGalleryCaptionPlacement.aboveMedia,
-    darkColors: Palette(
-      0xff303030,
-      0xff3a3a3a,
-      0xffffffff,
-      0xffd2d2d2,
-      0xff9ecaff,
-      0xff000044,
-    ),
-    surfaceStyle: SurfaceStyle.classic,
-    elevation: 2,
-    icons: ThemeIcons(expand: '+', collapse: '−'),
-    duration: Duration.zero,
-    columns: grid,
-    radius: 0,
-    gap: 8,
-    colors: Palette(
-      0xffbcbcbc,
-      0xffdedede,
-      0xff000000,
-      0xff333333,
-      0xff000080,
-      0xffffffff,
-    ),
-  );
-  static const knowledgeBase = ArcaneTheme(
-    'Knowledge base',
-    darkColors: Palette(
-      0xff10151e,
-      0xff1b2330,
-      0xfff6f0e2,
-      0xffb8c6d9,
-      0xffb1d4ff,
-      0xff102238,
-    ),
-    surfaceStyle: SurfaceStyle.paper,
-    elevation: 2,
-    columns: Adaptive(compact: 1, expanded: 2),
-    font: 'serif',
-    gap: 18,
-    colors: Palette(
-      0xfff5f4ef,
-      0xffffffff,
-      0xff23211c,
-      0xff52514f,
-      0xff163c70,
-      0xffffffff,
-    ),
-  );
-  static const presets = [
+  static const ArcaneTheme arcane = _arcane;
+  static const ArcaneTheme studio = _studio;
+  static const ArcaneTheme shadcn = _shadcn;
+  static const ArcaneTheme ascii = _ascii;
+  static const ArcaneTheme minimalism = _minimalism;
+  static const ArcaneTheme neon = _neon;
+  static const ArcaneTheme neubrutalism = _neubrutalism;
+  static const ArcaneTheme neuComic = _neuComic;
+  static const ArcaneTheme win95 = _win95;
+  static const ArcaneTheme knowledgeBase = _knowledgeBase;
+  static const List<ArcaneTheme> presets = [
+    arcane,
+    studio,
     shadcn,
     ascii,
     minimalism,
@@ -634,6 +624,11 @@ List<String> validateThemes(Iterable<ArcaneTheme> themes) {
     if (!names.add(theme.name.trim().toLowerCase())) {
       issues.add('Duplicate theme name ${theme.name}');
     }
+    if (ArcaneTheme.presets.any((preset) => identical(preset, theme))) {
+      issues.addAll(
+        validatePreset(theme).map((issue) => '${theme.name}: $issue'),
+      );
+    }
     for (final dark in [false, true]) {
       for (final contrast in [false, true]) {
         for (final reduced in [false, true]) {
@@ -649,13 +644,13 @@ List<String> validateThemes(Iterable<ArcaneTheme> themes) {
             if (reduced) 'reduced motion',
           ].join(' / ');
           for (final issue in validateTheme(effective).toSet()) {
-            issues.add('$mode — $issue');
+            issues.add('$mode: $issue');
           }
           if (reduced &&
               effective.transitions.timings.any(
                 (timing) => timing.duration != Duration.zero,
               )) {
-            issues.add('$mode — expected zero duration');
+            issues.add('$mode: expected zero duration');
           }
         }
       }
@@ -664,6 +659,16 @@ List<String> validateThemes(Iterable<ArcaneTheme> themes) {
   if (names.isEmpty) issues.add('Provide at least one theme');
   return issues;
 }
+
+/// Parts a preset designs for itself. Themes outside [ArcaneTheme.presets] may
+/// leave them out and take the house style.
+List<String> validatePreset(ArcaneTheme theme) => [
+  if (theme.colors._roles == null) 'Preset is missing light color roles',
+  if (theme.darkColors._roles == null) 'Preset is missing dark color roles',
+  if (theme.fonts == null) 'Preset is missing its typefaces',
+  if (theme.radii == null) 'Preset is missing its corner radii',
+  if (theme.motion == null) 'Preset is missing its motion timings',
+];
 
 List<String> validateTheme(ArcaneTheme t) {
   final p = t.colors;
@@ -681,7 +686,12 @@ List<String> validateTheme(ArcaneTheme t) {
       'Palette colors must be opaque ARGB for contrast validation',
     if (t.name.trim().isEmpty || t.font.trim().isEmpty)
       'Provide a theme name and font',
-    for (final name in [t.font, ?t.fonts?.heading, ?t.fonts?.mono])
+    for (final name in [
+      t.font,
+      ?t.fonts?.heading,
+      ?t.fonts?.control,
+      ?t.fonts?.mono,
+    ])
       if (name.trim().isEmpty ||
           RegExp(r'''[,;{}"'()\\\x00-\x1f]''').hasMatch(name))
         'Use a single font family name per role',
@@ -698,27 +708,25 @@ List<String> validateTheme(ArcaneTheme t) {
       t.icons.size,
     ].any((n) => !n.isFinite))
       'Non-finite theme dimension',
-    if (t.controls case final controls?) ...[
-      if ([
-            controls.heightSm,
-            controls.heightMd,
-            controls.heightLg,
-            controls.paddingX,
-            controls.fontSize,
-            controls.labelGap,
-          ].any((n) => !n.isFinite) ||
-          controls.heightSm <= 0 ||
-          controls.heightSm > controls.heightMd ||
-          controls.heightMd > controls.heightLg ||
-          controls.paddingX < 0 ||
-          controls.fontSize < 14 ||
-          controls.labelGap < 0)
-        'Check control heights, padding, type size and label gap',
-      for (final w in viewportWidths)
-        if (2 * controls.paddingX + t.targetSize >
-            w - 2 * t.inset.at(w.toDouble()))
-          'Insufficient room for control padding at $w',
-    ],
+    if ([
+          t.controls.heightSm,
+          t.controls.heightMd,
+          t.controls.heightLg,
+          t.controls.paddingX,
+          t.controls.fontSize,
+          t.controls.labelGap,
+        ].any((n) => !n.isFinite) ||
+        t.controls.heightSm <= 0 ||
+        t.controls.heightSm > t.controls.heightMd ||
+        t.controls.heightMd > t.controls.heightLg ||
+        t.controls.paddingX < 0 ||
+        t.controls.fontSize < 13 ||
+        t.controls.labelGap < 0)
+      'Check control heights, padding, type size and label gap',
+    for (final w in viewportWidths)
+      if (2 * t.controls.paddingX + t.targetSize >
+          w - 2 * t.inset.at(w.toDouble()))
+        'Insufficient room for control padding at $w',
     if (t.motion?.timings.any((timing) => timing.duration.isNegative) ?? false)
       'Transition durations must be nonnegative',
     if (t.duration.isNegative || t.elevation < 0)
@@ -728,7 +736,7 @@ List<String> validateTheme(ArcaneTheme t) {
         t.icons.collapse.trim().isEmpty)
       'Provide legible expansion indicators',
     if (t.headingSize < t.bodySize) 'Heading size below body size',
-    if (t.targetSize < 44 || t.bodySize < 14 || t.gap < 0 || t.radius < 0)
+    if (t.targetSize < 44 || t.bodySize < 13 || t.gap < 0 || t.radius < 0)
       'Check text, spacing and control size',
     for (final bg in [p.background, p.surface])
       for (final fg in [p.ink, p.muted])
