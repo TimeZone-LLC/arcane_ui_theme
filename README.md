@@ -26,7 +26,7 @@ Run `validateThemes([ocean])` and review any reported contrast, dimension or tim
 
 `ControlConfig` sets minimum heights, horizontal padding, type size and label spacing. Body and control text can go down to 13 px. The theme's target height takes priority over smaller heights. Set `buttonStyle` to draw the components in one of the preset families. A theme without it takes the `arcane` family in its own colors, corners and sizes, and `studio` reads them too. `MotionConfig` sets separate press, release, dialog and sheet timings. Use `theme.preferences(reduceMotion: true).transitions` to resolve all four to zero duration.
 
-Version 0.5.0 targets Dart 3.13. Use the same version of every Arcane UI package across the shared app and hosts. The 0.1.0 preview ran under Wine as a cross-compiled Windows x64 build. Version 0.5.0 has not been tested on Windows or on a physical phone.
+Version 0.6.0 targets Dart 3.13. Use the same version of every Arcane UI package across the shared app and hosts. The 0.1.0 preview ran under Wine as a cross-compiled Windows x64 build. Version 0.6.0 has not been tested on Windows or on a physical phone.
 
 ## Development
 
