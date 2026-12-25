@@ -5,7 +5,7 @@ Use `arcane_ui_theme` when you need to choose colors, size a control or calculat
 For a standalone Dart package, add the dependency from the directory containing your `pubspec.yaml`.
 
 ```sh
-dart pub add arcane_ui_theme:0.6.0
+dart pub add arcane_ui_theme:0.6.1
 ```
 
 Save this example as `tool/preview.dart` and run `dart run tool/preview.dart`. It shows which layout a reading list would use on a phone, tablet and desktop.
